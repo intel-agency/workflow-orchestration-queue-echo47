@@ -343,6 +343,18 @@ paket-files/
 **/__pycache__/
 *.pyc
 
+# Python virtual environments and tools
+.venv/
+venv/
+ENV/
+env/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
 # Cake - Uncomment if you are using it
 #tools/**
 #!tools/packages.config

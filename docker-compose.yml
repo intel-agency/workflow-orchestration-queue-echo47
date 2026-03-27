@@ -1,0 +1,91 @@
+# Docker Compose for local development
+# Workflow Orchestration Queue - Headless Agentic Orchestration Platform
+
+services:
+  # ==========================================================================
+  # Notifier Service (The Ear)
+  # FastAPI webhook receiver for GitHub events
+  # ==========================================================================
+  notifier:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: workflow-orchestration-queue:notifier
+    container_name: woq-notifier
+    ports:
+      - "8000:8000"
+    environment:
+      - LOG_LEVEL=DEBUG
+      - WEBHOOK_SECRET=${WEBHOOK_SECRET:-}
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - REPOSITORY=${REPOSITORY:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - woq-network
+    volumes:
+      # Mount source for development (hot reload)
+      - ./src:/app/src:ro
+
+  # ==========================================================================
+  # Sentinel Orchestrator (The Brain)
+  # Background polling and task dispatch
+  # ==========================================================================
+  sentinel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: workflow-orchestration-queue:sentinel
+    container_name: woq-sentinel
+    command: ["python", "-m", "src.orchestrator_sentinel"]
+    environment:
+      - LOG_LEVEL=INFO
+      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
+      - REPOSITORY=${REPOSITORY:-}
+      - SENTINEL_ID=sentinel-001
+      - POLL_INTERVAL=60
+    depends_on:
+      notifier:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - woq-network
+    volumes:
+      # Docker socket for container management
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Scripts for shell bridge
+      - ./scripts:/app/scripts:ro
+
+  # ==========================================================================
+  # Redis (optional - for future distributed state)
+  # ==========================================================================
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: woq-redis
+  #   ports:
+  #     - "6379:6379"
+  #   healthcheck:
+  #     test: ["CMD", "redis-cli", "ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   restart: unless-stopped
+  #   networks:
+  #     - woq-network
+
+networks:
+  woq-network:
+    driver: bridge
+    name: woq-network
+
+# Named volumes (for persistence if needed)
+volumes:
+  woq-data:
+    name: woq-data
